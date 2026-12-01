@@ -26,8 +26,8 @@ Here is an example question: *In what year was the company that operates Rakuten
 
 ```
 <search> Operator of Rakuten Ichiba </search>
-<think> Rakuten Group was established in 2021 </think>
-<answer> 2021 </answer>                             ← wrong
+<think> Rakuten Group was established in 2021 </think>   ← wrong
+<answer> 2021 </answer>
 ```
 
 ## Method
