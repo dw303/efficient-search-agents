@@ -66,20 +66,37 @@ The forced text goes into the model's turn, not the prompt, so the chosen side l
 
 Qwen2.5-7B, starting from the GRPO checkpoint. Acc is exact match. Latency is end-to-end per question (generation + retrieval) on a single NVIDIA H200 GPU with batch size 1.
 
-| Method | NQ Acc | NQ Latency (s) | NQ Search Calls | HotpotQA Acc | HotpotQA Latency (s) | HotpotQA Search Calls | MuSiQue Acc | MuSiQue Latency (s) | MuSiQue Search Calls |
-|---|---|---|---|---|---|---|---|---|---|
-| GRPO | 0.404 | 3.34 | 2.014 | 0.331 | 4.46 | 2.640 | 0.143 | 5.74 | 3.187 |
-| **Ours** | **0.425** | 2.05 | 1.312 | 0.354 | 3.78 | 2.243 | **0.172** | 4.72 | 2.734 |
-| w/o Over-search Pairs | 0.422 | 3.54 | 2.148 | **0.355** | 4.90 | 2.825 | 0.161 | 5.76 | 3.209 |
-| w/o Under-search Pairs | 0.412 | **1.91** | **1.232** | 0.340 | **3.57** | **2.136** | 0.147 | **4.45** | **2.578** |
+**Accuracy (EM, higher is better)**
+
+| Method | NQ | TriviaQA | PopQA | HotpotQA | 2Wiki | MuSiQue | Bamboogle | Avg. |
+|---|---|---|---|---|---|---|---|---|
+| GRPO | 0.404 | 0.583 | 0.418 | 0.331 | 0.372 | 0.143 | 0.384 | 0.376 |
+| **Ours** | **0.425** | **0.601** | **0.442** | 0.354 | 0.398 | **0.172** | **0.424** | **0.402** |
+| w/o Over-search Pairs | 0.422 | 0.596 | 0.437 | **0.355** | **0.401** | 0.161 | 0.416 | 0.398 |
+| w/o Under-search Pairs | 0.412 | 0.589 | 0.426 | 0.340 | 0.379 | 0.147 | 0.392 | 0.384 |
+
+**Average search calls (lower is better)**
+
+| Method | NQ | TriviaQA | PopQA | HotpotQA | 2Wiki | MuSiQue | Bamboogle | Avg. |
+|---|---|---|---|---|---|---|---|---|
+| GRPO | 2.014 | 1.957 | 2.086 | 2.640 | 2.873 | 3.187 | 2.752 | 2.501 |
+| **Ours** | 1.312 | 1.284 | 1.358 | 2.243 | 2.415 | 2.734 | 2.336 | 1.955 |
+| w/o Over-search Pairs | 2.148 | 2.093 | 2.201 | 2.825 | 3.012 | 3.209 | 2.904 | 2.627 |
+| w/o Under-search Pairs | **1.232** | **1.207** | **1.271** | **2.136** | **2.297** | **2.578** | **2.208** | **1.847** |
+
+**Average latency in seconds (lower is better)**
+
+| Method | NQ | TriviaQA | PopQA | HotpotQA | 2Wiki | MuSiQue | Bamboogle | Avg. |
+|---|---|---|---|---|---|---|---|---|
+| GRPO | 3.34 | 3.21 | 3.47 | 4.46 | 4.81 | 5.74 | 4.62 | 4.24 |
+| **Ours** | 2.05 | 1.98 | 2.16 | 3.78 | 4.02 | 4.72 | 3.91 | 3.23 |
+| w/o Over-search Pairs | 3.54 | 3.39 | 3.62 | 4.90 | 5.13 | 5.76 | 4.97 | 4.47 |
+| w/o Under-search Pairs | **1.91** | **1.84** | **2.01** | **3.57** | **3.86** | **4.45** | **3.70** | **3.05** |
 
 The ablations show what each pair type does:
 
 - **Over-search pairs** cut search calls. Without them, the agent searches slightly more than GRPO.
 - **Under-search pairs** keep accuracy up. Without them, search calls drop the most, but most of the accuracy gain disappears.
-
-<!-- TODO: full table on all seven benchmarks (NQ, TriviaQA, PopQA, HotpotQA, 2Wiki, MuSiQue, Bamboogle) -->
-
 ## Setup
 
 ```bash
