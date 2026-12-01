@@ -1,275 +1,139 @@
-# Search-R1: Train your LLMs to reason and call a search engine with reinforcement learning
+# Efficient Search Agents via Preference Learning on Search Decisions
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/PeterGriffinJin/Search-R1/main/public/logo.png" alt="logo" width="300"/>
-</div>
+RL-trained search agents often search the wrong amount. This repository teaches an RL-trained agent **when to stop searching and when to search more**, using DPO on preference pairs built from its own rollouts.
 
-<p align="center">
-  <a href="https://arxiv.org/abs/2503.09516">
-    <img src="https://img.shields.io/badge/Paper1-blue?style=for-the-badge" alt="Button1"/>
-  </a>
-  <a href="https://arxiv.org/abs/2505.15117">
-    <img src="https://img.shields.io/badge/Paper2-green?style=for-the-badge" alt="Button2"/>
-  </a>
-  <a href="https://huggingface.co/collections/PeterJinGo/search-r1-67d1a021202731cb065740f5">
-    <img src="https://img.shields.io/badge/Resources-orange?style=for-the-badge" alt="Button3"/>
-  </a>
-  <a href="https://x.com/BowenJin13/status/1895544294473109889">
-    <img src="https://img.shields.io/badge/Tweet-red?style=for-the-badge" alt="Button4"/>
-  </a>
-  <a href="https://wandb.ai/peterjin/Search-R1-v0.2">
-    <img src="https://img.shields.io/badge/Logs-purple?style=for-the-badge" alt="Button5"/>
-  </a>
-</p>
+On Qwen2.5-7B, compared with the GRPO agent it starts from, it improves accuracy by **+2.4 pp** while using **21.4% fewer search calls** and **23.9% lower latency** (averaged over NQ, HotpotQA, and MuSiQue).
 
+## Problem
 
-<!-- <strong>Search-R1</strong> is a reinforcement learning framework for <em>training reasoning and searching (tool-call) interleaved LLMs</em>.  -->
-<!-- We built upon [veRL](https://github.com/volcengine/verl). -->
-**Search-R1** is a reinforcement learning framework designed for training **reasoning-and-searching interleaved LLMs**—language models that learn to reason and make tool calls (e.g., to search engines) in a coordinated manner.
+An RL-trained search agent makes two kinds of mistakes about how much to search:
 
-<!-- It can be seen as an extension of <strong>DeepSeek-R1(-Zero)</strong> with interleaved search engine calling and an opensource RL training-based solution for <strong>OpenAI DeepResearch</strong>. -->
-Built upon [veRL](https://github.com/volcengine/verl), Search-R1 extends the ideas of **DeepSeek-R1(-Zero)** by incorporating interleaved search engine access and provides a fully open-source RL training pipeline. It serves as an alternative and open solution to **OpenAI DeepResearch**, enabling research and development in tool-augmented LLM reasoning.
+- **Over-search:** it keeps searching even though the answer is already in the retrieved documents.
+- **Under-search:** it answers before it has retrieved enough information.
 
-<!-- Through RL (rule-based outcome reward), the 3B **base** LLM (both Qwen2.5-3b-base and Llama3.2-3b-base) develops reasoning and search engine calling abilities all on its own. -->
+Here is an example question: *In what year was the company that operates Rakuten Ichiba founded?*
 
-We support different RL methods (e.g., PPO, GRPO, reinforce), different LLMs (e.g., llama3, Qwen2.5, etc) and different search engines (e.g., local sparse/dense retrievers and online search engines).
+```
+(a) Over-search                                   (b) Under-search
+<search> Operator of Rakuten Ichiba </search>     <search> Operator of Rakuten Ichiba </search>
+<search> Founding year of Rakuten Group </search> <think> Rakuten Group was established in 2021 </think>
+<search> Founding year of Rakuten Group </search> <answer> 2021 </answer>           (wrong)
+<answer> 1997 </answer>
+```
 
-Paper: [link1](https://arxiv.org/pdf/2503.09516), [link2](https://arxiv.org/abs/2505.15117); Model and data: [link](https://huggingface.co/collections/PeterJinGo/search-r1-67d1a021202731cb065740f5); Twitter thread: [link](https://x.com/BowenJin13/status/1895544294473109889); Full experiment log: [prelim](https://wandb.ai/peterjin/Search-R1-open); [v0.1](https://wandb.ai/peterjin/Search-R1-nq_hotpotqa_train); [v0.2](https://wandb.ai/peterjin/Search-R1-v0.2); [v0.3](https://wandb.ai/peterjin/Search-R1-v0.3). Details about these logs and methods can be find [here](https://github.com/PeterGriffinJin/Search-R1/blob/main/docs/experiment_log.md).
+## Method
 
+We roll out the RL agent on its training questions. Then we branch each trajectory at a search decision and check whether the other choice would have led to a correct answer. Each pair compares two single turns that follow the same context.
 
-![single-turn](public/main.png)
+### Over-search pairs: learn when to stop
 
-## News
+We only use correct trajectories. Starting after the first search result, we go through every point where the agent was about to search again. At each point, we force the next turn to begin with
 
-- [2025.10] Search-R1 is featured by Thinking Machines Lab's first product [Tinker](https://github.com/thinking-machines-lab/tinker-cookbook)! Details: [Document](https://github.com/thinking-machines-lab/tinker-cookbook/tree/main/tinker_cookbook/recipes/tool_use/search).
-- [2025.7] Search-R1 is supported by [SkyRL](https://github.com/NovaSky-AI/SkyRL)! Detailed instructions: [code](https://github.com/NovaSky-AI/SkyRL/tree/main/skyrl-train/examples/search), [Document](https://novasky-ai.notion.site/skyrl-searchr1).
-- [2025.6] Search-R1 is now integrated into the latest version of veRL and can take advantage of its most up-to-date features! Detailed instructions: [veRL](https://verl.readthedocs.io/en/latest/sglang_multiturn/search_tool_example.html), [English Document](https://github.com/zhaochenyang20/Awesome-ML-SYS-Tutorial/blob/main/rlhf/verl/multi-turn/tool_examples/verl-multiturn-searchR1-like.md), [Chinese Document](https://github.com/zhaochenyang20/Awesome-ML-SYS-Tutorial/blob/main/rlhf/verl/multi-turn/tool_examples/verl-multiturn-searchR1-like_ZH.md).
-- [2025.5] The second [paper](https://arxiv.org/abs/2505.15117) conducting detailed empirical studies is published with logs: [v0.3](https://wandb.ai/peterjin/Search-R1-v0.3). 
-- [2025.4] We support [multinode](https://github.com/PeterGriffinJin/Search-R1/blob/main/docs/multinode.md) training for 30B+ LLMs!
-- [2025.4] We support [different search engines](https://github.com/PeterGriffinJin/Search-R1/blob/main/docs/retriever.md) including sparse local retriever, dense local retriever with ANN indexing and online search engines!
-- [2025.3] The first Search-R1 [paper](https://arxiv.org/pdf/2503.09516) is published with the logs: [v0.1](https://wandb.ai/peterjin/Search-R1-nq_hotpotqa_train); [v0.2](https://wandb.ai/peterjin/Search-R1-v0.2).
-- [2025.2] We opensource Search-R1 codebase with [preliminary results](https://wandb.ai/peterjin/Search-R1-open).
+```
+<think> Now there's enough information to answer. </think> <answer>
+```
 
-## Links
+and let the model finish the answer. The first point where this answer is correct gives one pair:
 
-- [Installation](#installation)
-- [Quick start](#quick-start)
-- [Preliminary results](#preliminary-results)
-- [Inference](#inference)
-- [Use your own dataset](#use-your-own-dataset)
-- [Use your own search engine](#use-your-own-search-engine)
-- [Features](#features)
-- [Ackowledge](#acknowledge)
-- [Citations](#citations)
+- **chosen:** the forced answer turn
+- **rejected:** the search turn the agent actually took at that point
 
-## Installation
+### Under-search pairs: learn when to search more
 
-### Search-r1 environment
+We only use wrong trajectories. We replace the final answer turn with a turn that begins with
+
+```
+<think> I need more information before answering. </think> <search>
+```
+
+The model writes the query, and we continue the episode once to the end. If the continuation answers correctly, we get one pair:
+
+- **chosen:** the new search turn
+- **rejected:** the wrong answer turn the agent actually took
+
+The continuation only checks whether searching more actually helps. It is not part of the training pair.
+
+The forced text is written in the model's own output position, not in the prompt. So the chosen side is something the model can produce at test time. Both pair types are then trained together with DPO. The frozen reference model is the RL checkpoint.
+
+## Results
+
+Qwen2.5-7B, starting from the GRPO checkpoint. Acc is exact match. Latency is end-to-end per question (generation + retrieval) on a single NVIDIA H200 GPU with batch size 1.
+
+| Method | NQ Acc | NQ Latency (s) | NQ Search Calls | HotpotQA Acc | HotpotQA Latency (s) | HotpotQA Search Calls | MuSiQue Acc | MuSiQue Latency (s) | MuSiQue Search Calls |
+|---|---|---|---|---|---|---|---|---|---|
+| GRPO | 0.404 | 3.34 | 2.014 | 0.331 | 4.46 | 2.640 | 0.143 | 5.74 | 3.187 |
+| **Ours** | **0.425** | 2.05 | 1.312 | 0.354 | 3.78 | 2.243 | **0.172** | 4.72 | 2.734 |
+| w/o Over-search Pairs | 0.422 | 3.54 | 2.148 | **0.355** | 4.90 | 2.825 | 0.161 | 5.76 | 3.209 |
+| w/o Under-search Pairs | 0.412 | **1.91** | **1.232** | 0.340 | **3.57** | **2.136** | 0.147 | **4.45** | **2.578** |
+
+The ablations show what each pair type does:
+
+- **Over-search pairs** cut search calls. Without them, the agent searches as much as GRPO, or more.
+- **Under-search pairs** keep accuracy up. Without them, the agent searches the least, but most of the accuracy gain is lost.
+
+<!-- TODO: full table on all seven benchmarks (NQ, TriviaQA, PopQA, HotpotQA, 2Wiki, MuSiQue, Bamboogle) -->
+
+## Setup
+
 ```bash
-conda create -n searchr1 python=3.9
-conda activate searchr1
-# install torch [or you can skip this step and let vllm to install the correct version for you]
-pip install torch==2.4.0 --index-url https://download.pytorch.org/whl/cu121
-# install vllm
-pip3 install vllm==0.6.3 # or you can install 0.5.4, 0.4.2 and 0.3.1
-
-# verl
-pip install -e .
-
-# flash attention 2
-pip3 install flash-attn --no-build-isolation
-pip install wandb
+pip install -r requirements.txt
+conda install -c pytorch -c nvidia faiss-gpu
 ```
 
-### Retriever environment (optional)
-If you would like to call a local retriever as the search engine, you can install the environment as follows. (We recommend using a seperate environment.)
+**Retriever.** We use E5 (`intfloat/e5-base-v2`) with a FAISS index over the 2018 Wikipedia dump. This is the same corpus and index as Search-R1 (`wiki-18.jsonl`, `e5_Flat.index`).
+
 ```bash
-conda create -n retriever python=3.10
-conda activate retriever
-
-# we recommend installing torch with conda for faiss-gpu
-conda install pytorch==2.4.0 torchvision==0.19.0 torchaudio==2.4.0 pytorch-cuda=12.1 -c pytorch -c nvidia
-pip install transformers datasets pyserini
-
-## install the gpu version faiss to guarantee efficient RL rollout
-conda install -c pytorch -c nvidia faiss-gpu=1.8.0
-
-## API function
-pip install uvicorn fastapi
+python retriever/server.py --index /path/to/e5_Flat.index --corpus /path/to/wiki-18.jsonl --faiss_gpu
 ```
 
+**Starting model.** By default, `MODEL` in `esa/config.py` is `PeterJinGo/SearchR1-nq_hotpotqa_train-qwen2.5-7b-em-grpo-v0.2`. You can replace it with an agent you trained yourself with RL, or with any checkpoint trained with the same prompt and tag format.
 
-## Quick start
+## Usage
 
-Train a reasoning + search LLM on NQ dataset with e5 as the retriever and wikipedia as the corpus.
+To run the whole pipeline (rollout → pairs → DPO and ablations → evaluation):
 
-(1) Download the indexing and corpus.
 ```bash
-save_path=/the/path/to/save
-python scripts/download.py --save_path $save_path
-cat $save_path/part_* > $save_path/e5_Flat.index
-gzip -d $save_path/wiki-18.jsonl.gz
+bash scripts/run_all.sh
 ```
 
-(2) Process the NQ dataset.
+Or step by step:
+
 ```bash
-python scripts/data_process/nq_search.py
+# 1. One trajectory per question: 10k from NQ train + 10k from HotpotQA train
+python scripts/rollout.py --tp 4 --n_per_dataset 10000
+
+# 2. Over-/under-search preference pairs (also writes branch logs and pair counts)
+python scripts/build_pairs.py --tp 4
+
+# 3. DPO (beta 0.1, lr 5e-7, 1 epoch, global batch 64)
+accelerate launch --config_file configs/accelerate_zero3.yaml scripts/train_dpo.py --output_dir ckpt/dpo
+#    ablations: --pair_types over (w/o under-search) / --pair_types under (w/o over-search)
+
+# 4. Accuracy, search calls, and latency on the seven benchmarks
+python scripts/evaluate.py --model ckpt/dpo --tp 1 --latency_n 500 --out_dir results/dpo
 ```
 
-(3) Launch a local retrieval server.
-```bash
-conda activate retriever
-bash retrieval_launch.sh
-```
-
-(4) Run RL training (PPO) with Llama-3.2-3b-base.
-```bash
-conda activate searchr1
-bash train_ppo.sh
-```
-
-## Preliminary results
-
-(1) The base model (llama3.2-3b-base) learns to call the search engine and obtain improved performance.
-
-![llama-3b](public/llama32-3b.png)
-
-
-(2) The base model (Qwen2.5-7b-base) can learn to conduct multi-turn search engine calling and reasoning with RL.
-
-![multi-turn](public/multi-turn.png)
-
-## Inference
-#### You can play with the trained Search-R1 model with your own question.
-(1) Launch a local retrieval server.
-```bash
-conda activate retriever
-bash retrieval_launch.sh
-```
-
-(2) Run inference.
-```bash
-conda activate searchr1
-python infer.py
-```
-You can modify the ```question``` on line 7 to something you're interested in.
-
-## Use your own dataset
-
-### QA data
-For each question-answer sample, it should be a dictionary containing the desired content as below:
+## Repository structure
 
 ```
-data = {
-        "data_source": data_source,
-        "prompt": [{
-            "role": "user",
-            "content": question,
-        }],
-        "ability": "fact-reasoning",
-        "reward_model": {
-            "style": "rule",
-            "ground_truth": solution
-        },
-        "extra_info": {
-            'split': split,
-            'index': idx,
-        }
-    }
+esa/
+  config.py       model, retriever, prompt, forced prefixes, datasets
+  agent.py        multi-turn search loop and branching
+  retrieval.py    retriever client and document formatting
+  data.py         FlashRAG dataset loading and prompt construction
+  metrics.py      exact match
+scripts/
+  rollout.py      step 1: trajectories on training questions
+  build_pairs.py  step 2: over-/under-search preference pairs
+  train_dpo.py    step 3: DPO
+  evaluate.py     step 4: accuracy, search calls, latency
+  run_all.sh      full pipeline
+retriever/
+  server.py       FastAPI E5 + FAISS retriever
+configs/
+  accelerate_zero3.yaml
 ```
 
-You can refer to ```scripts/data_process/nq_search.py``` for a concrete data processing example.
+## Acknowledgements
 
-### Corpora
-
-It is recommended to make your corpus a jsonl file, where each line (a dictionary with "id" key and "contents" key) corresponds to one passage. You can refer to ```example/corpus.jsonl``` for an example.
-
-The "id" key corresponds to the passage id, while the "contents" key corresponds to the passage content ('"' + title + '"\n' + text).
-For example:
-```
-{"id": "0", "contents": "Evan Morris Evan L. Morris (January 26, 1977 \u2013 July 9, 2015) was a lobbyist for Genentech and its parent corporation Roche in Washington."}
-...
-{"id": "100", "contents": "Three years later, when the United States Exploring Expedition to little-known portions of the globe was organised under Charles Wilkes, Hale was recommended, while yet an undergraduate."}
-...
-```
-
-**Index your corpora (optional).**
-If you would like to use a local retriever as the search engine, you can index your own corpus by:
-```
-bash search_r1/search/build_index.sh
-```
-You can change ```retriever_name``` and ```retriever_model``` to your interested off-the-shelf retriever.
-
-## Use your own search engine
-
-Our codebase supports local sparse retriever (e.g., BM25), local dense retriever (both flat indexing with GPUs and ANN indexing with CPUs) and online search engine (e.g., Google, Bing, etc). More details can be found [here](https://github.com/PeterGriffinJin/Search-R1/tree/main/docs/retriever.md).
-
-The main philosophy is to launch a local or remote search engine server separately from the main RL training pipeline. 
-
-The LLM can call the search engine by calling the search API (e.g., "http://127.0.0.1:8000/retrieve").
-
-You can refer to ```search_r1/search/retriever_server.py``` for an example of launching a local retriever server.
-
-## Features
-- Support local sparse retrievers (e.g., BM25). ✔️
-- Support local dense retrievers (both flat indexing and ANN indexing) ✔️
-- Support google search / bing search / brave search API and others. ✔️
-- Support off-the-shelf neural rerankers. ✔️
-- Support different RL methods (e.g., PPO, GRPO, reinforce). ✔️
-- Support different LLMs (e.g., llama3, Qwen2.5, etc). ✔️
-
-## Acknowledge
-
-The concept of Search-R1 is inspired by [Deepseek-R1](https://github.com/deepseek-ai/DeepSeek-R1) and [TinyZero](https://github.com/Jiayi-Pan/TinyZero/tree/main).
-Its implementation is built upon [veRL](https://github.com/volcengine/verl) and [RAGEN](https://github.com/ZihanWang314/RAGEN/tree/main). 
-We sincerely appreciate the efforts of these teams for their contributions to open-source research and development.
-
-## Awesome work powered or inspired by Search-R1
-
-- [DeepResearcher](https://github.com/GAIR-NLP/DeepResearcher): Scaling Deep Research via Reinforcement Learning in Real-world Environments. [![[code]](https://img.shields.io/github/stars/GAIR-NLP/DeepResearcher)](https://github.com/GAIR-NLP/DeepResearcher)
-- [Multimodal-Search-R1](https://github.com/EvolvingLMMs-Lab/multimodal-search-r1): Incentivizing LMMs to Search. [![[code]](https://img.shields.io/github/stars/EvolvingLMMs-Lab/multimodal-search-r1)](https://github.com/EvolvingLMMs-Lab/multimodal-search-r1)
-- [OTC](https://arxiv.org/pdf/2504.14870): Optimal Tool Calls via Reinforcement Learning.
-- [ZeroSearch](https://github.com/Alibaba-NLP/ZeroSearch): Incentivize the Search Capability of LLMs without Searching. [![[code]](https://img.shields.io/github/stars/Alibaba-NLP/ZeroSearch)](https://github.com/Alibaba-NLP/ZeroSearch)
-- [IKEA](https://github.com/hzy312/knowledge-r1): Reinforced Internal-External Knowledge Synergistic Reasoning for Efficient Adaptive Search Agent. [![[code]](https://img.shields.io/github/stars/hzy312/knowledge-r1)](https://github.com/hzy312/knowledge-r1)
-- [Scent of Knowledge](https://arxiv.org/abs/2505.09316): Optimizing Search-Enhanced Reasoning with Information Foraging.
-- [AutoRefine](https://www.arxiv.org/pdf/2505.11277): Search and Refine During Think. [![[code]](https://img.shields.io/github/stars/syr-cn/AutoRefine)](https://github.com/syr-cn/AutoRefine)
-- [O^2-Searcher](https://arxiv.org/pdf/2505.16582): A Searching-based Agent Model for Open-Domain Open-Ended Question Answering. [![[code]](https://img.shields.io/github/stars/Acade-Mate/O2-Searcher)](https://github.com/Acade-Mate/O2-Searcher)
-- [MaskSearch](https://arxiv.org/pdf/2505.20285): A Universal Pre-Training Framework to Enhance Agentic Search Capability. [![[code]](https://img.shields.io/github/stars/Alibaba-NLP/MaskSearch)](https://github.com/Alibaba-NLP/MaskSearch)
-- [VRAG-RL](https://arxiv.org/abs/2505.22019): Vision-Perception-Based RAG for Visually Rich Information Understanding. [![[code]](https://img.shields.io/github/stars/Alibaba-NLP/VRAG)](https://github.com/Alibaba-NLP/VRAG)
-- [R1-Code-Interpreter](https://arxiv.org/abs/2505.21668): Training LLMs to Reason with Code via SFT and RL. [![[code]](https://img.shields.io/github/stars/yongchao98/R1-Code-Interpreter)](https://github.com/yongchao98/R1-Code-Interpreter)
-- [R-Search](https://arxiv.org/abs/2506.04185): Empowering LLM Reasoning with Search via Multi-Reward Reinforcement Learning. [![[code]](https://img.shields.io/github/stars/QingFei1/R-Search)](https://github.com/QingFei1/R-Search)
-- [StepSearch](https://arxiv.org/pdf/2505.15107): Igniting LLMs Search Ability via Step-Wise Proximal Policy Optimization. [![[code]](https://img.shields.io/github/stars/Zillwang/StepSearch)](https://github.com/Zillwang/StepSearch)
-- [SimpleTIR](https://simpletir.notion.site/report): Stable End-to-End Reinforcement Learning for Multi-Turn Tool-Integrated Reasoning. [![[code]](https://img.shields.io/github/stars/ltzheng/SimpleTIR)](https://github.com/ltzheng/SimpleTIR)
-- [Router-R1](https://arxiv.org/pdf/2506.09033): Teaching LLMs Multi-Round Routing and Aggregation via Reinforcement Learning. [![[code]](https://img.shields.io/github/stars/ulab-uiuc/Router-R1)](https://github.com/ulab-uiuc/Router-R1)
-- [SkyRL](https://skyrl.readthedocs.io/en/latest/): A Modular Full-stack RL Library for LLMs. [![[code]](https://img.shields.io/github/stars/NovaSky-AI/SkyRL)](https://github.com/NovaSky-AI/SkyRL)
-- [ASearcher](https://arxiv.org/abs/2508.07976): Large-Scale RL for Search Agents. [![[code]](https://img.shields.io/github/stars/inclusionAI/ASearcher)](https://github.com/inclusionAI/ASearcher)
-- [ParallelSearch](https://www.arxiv.org/abs/2508.09303): Decompose Query and Search Sub-queries in Parallel with RL. [![[code]](https://img.shields.io/github/stars/Tree-Shu-Zhao/ParallelSearch)](https://github.com/Tree-Shu-Zhao/ParallelSearch)
-- [AutoTIR](https://arxiv.org/pdf/2507.21836): Autonomous Tools Integrated Reasoning via Reinforcement Learning. [![[code]](https://img.shields.io/github/stars/weiyifan1023/AutoTIR)](https://github.com/weiyifan1023/AutoTIR)
-- [verl-tool](https://arxiv.org/pdf/2509.01055): A version of verl to support diverse tool use. [![[code]](https://img.shields.io/github/stars/TIGER-AI-Lab/verl-tool)](https://github.com/TIGER-AI-Lab/verl-tool)
-- [Tree-GRPO](https://arxiv.org/abs/2509.21240): Tree Search for LLM Agent Reinforcement Learning. [![[code]](https://img.shields.io/github/stars/AMAP-ML/Tree-GRPO)](https://github.com/AMAP-ML/Tree-GRPO)
-- [EviNote-RAG](https://arxiv.org/abs/2509.00877): Enhancing RAG Models via Answer-Supportive Evidence Notes. [![[code]](https://img.shields.io/github/stars/Da1yuqin/EviNoteRAG)](https://github.com/Da1yuqin/EviNoteRAG)
-- [GlobalRAG](https://arxiv.org/pdf/2510.20548v1): GlobalRAG: Enhancing Global Reasoning in Multi-hop Question Answering via Reinforcement Learning. [![[code]](https://img.shields.io/github/stars/CarnegieBin/GlobalRAG)](https://github.com/CarnegieBin/GlobalRAG)
-
-
-
-
-
-## Citations
-
-```bibtex
-@article{jin2025search,
-  title={Search-r1: Training llms to reason and leverage search engines with reinforcement learning},
-  author={Jin, Bowen and Zeng, Hansi and Yue, Zhenrui and Yoon, Jinsung and Arik, Sercan and Wang, Dong and Zamani, Hamed and Han, Jiawei},
-  journal={arXiv preprint arXiv:2503.09516},
-  year={2025}
-}
-```
-
-```bibtex
-@article{jin2025empirical,
-  title={An Empirical Study on Reinforcement Learning for Reasoning-Search Interleaved LLM Agents},
-  author={Jin, Bowen and Yoon, Jinsung and Kargupta, Priyanka and Arik, Sercan O and Han, Jiawei},
-  journal={arXiv preprint arXiv:2505.15117},
-  year={2025}
-}
-```
+The agent format, data, and retrieval corpus follow [Search-R1](https://github.com/PeterGriffinJin/Search-R1). DPO is from [Rafailov et al., 2023](https://arxiv.org/abs/2305.18290).

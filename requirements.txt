@@ -1,16 +1,13 @@
+torch
+vllm
+transformers
+trl
 accelerate
-codetiming
+deepspeed
 datasets
-dill
-# flash-attn
-hydra-core
-numpy
-pandas
-pybind11
-ray
-tensordict<0.6
-transformers<4.48
-vllm<=0.6.3
-wandb
-IPython
-matplotlib
+requests
+# retriever
+faiss-gpu  # install via conda: conda install -c pytorch -c nvidia faiss-gpu
+fastapi
+uvicorn
+pydantic
