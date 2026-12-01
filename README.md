@@ -1,12 +1,12 @@
 # Efficient Search Agents via Preference Learning on Search Decisions
 
-RL-trained search agents often search the wrong amount. This repository teaches an RL-trained agent **when to stop searching and when to search more**, using DPO on preference pairs built from its own rollouts.
+Search agents trained with RL often search too much or too little. We fine-tune such an agent with DPO so it learns **when to stop searching and when to search more**. The preference pairs come from the agent's own rollouts.
 
-On Qwen2.5-7B, compared with the GRPO agent it starts from, it improves accuracy by **+2.4 pp** while using **21.4% fewer search calls** and **23.9% lower latency** (averaged over NQ, HotpotQA, and MuSiQue).
+On Qwen2.5-7B, this improves accuracy by **+2.4 pp** over the GRPO agent we start from, with **21.4% fewer search calls** and **23.9% lower latency** (average over NQ, HotpotQA, and MuSiQue).
 
 ## Problem
 
-An RL-trained search agent makes two kinds of mistakes about how much to search:
+Search agents trained with RL make two kinds of mistakes about how much to search:
 
 - **Over-search:** it keeps searching even though the answer is already in the retrieved documents.
 - **Under-search:** it answers before it has retrieved enough information.
@@ -32,37 +32,35 @@ Here is an example question: *In what year was the company that operates Rakuten
 
 ## Method
 
-We roll out the RL agent on its training questions. Then we branch each trajectory at a search decision and check whether the other choice would have led to a correct answer. Each pair compares two single turns that follow the same context.
+We run the RL agent on its training questions and look for two kinds of points. To find over-search, we make it answer at a point where it searched. To find under-search, we make it search more at a point where it answered wrong. When the other choice gets the answer right, we keep that point as a preference pair. The two sides share everything up to that point and differ only in the next turn.
 
 ### Over-search pairs: learn when to stop
 
-We only use correct trajectories. Starting after the first search result, we go through every point where the agent was about to search again. At each point, we force the next turn to begin with
+We use only trajectories that got the answer right. After the first search result, we go through each point where the agent searched again, in order, and make it answer right there by starting its turn with
 
 ```
 <think> Now there's enough information to answer. </think> <answer>
 ```
 
-and let the model finish the answer. The first point where this answer is correct gives one pair:
+The model fills in the answer. We stop at the first point where this answer is correct and keep it as a pair:
 
 - **chosen:** the forced answer turn
-- **rejected:** the search turn the agent actually took at that point
+- **rejected:** the search turn the agent actually took there
 
 ### Under-search pairs: learn when to search more
 
-We only use wrong trajectories. We replace the final answer turn with a turn that begins with
+We use only trajectories that got the answer wrong. We drop the final answer turn and start the turn with
 
 ```
 <think> I need more information before answering. </think> <search>
 ```
 
-The model writes the query, and we continue the episode once to the end. If the continuation answers correctly, we get one pair:
+The model writes a query and the episode runs to the end. If it now answers correctly, we keep the pair:
 
 - **chosen:** the new search turn
 - **rejected:** the wrong answer turn the agent actually took
 
-The continuation only checks whether searching more actually helps. It is not part of the training pair.
-
-The forced text is written in the model's own output position, not in the prompt. So the chosen side is something the model can produce at test time. Both pair types are then trained together with DPO. The frozen reference model is the RL checkpoint.
+The forced text goes into the model's turn, not the prompt, so the chosen side looks like something the model could write on its own at test time. We train on both kinds of pairs together with DPO, using the RL checkpoint as the frozen reference.
 
 ## Results
 
@@ -77,8 +75,8 @@ Qwen2.5-7B, starting from the GRPO checkpoint. Acc is exact match. Latency is en
 
 The ablations show what each pair type does:
 
-- **Over-search pairs** cut search calls. Without them, the agent searches as much as GRPO, or more.
-- **Under-search pairs** keep accuracy up. Without them, the agent searches the least, but most of the accuracy gain is lost.
+- **Over-search pairs** cut search calls. Without them, the agent searches slightly more than GRPO.
+- **Under-search pairs** keep accuracy up. Without them, search calls drop the most, but most of the accuracy gain disappears.
 
 <!-- TODO: full table on all seven benchmarks (NQ, TriviaQA, PopQA, HotpotQA, 2Wiki, MuSiQue, Bamboogle) -->
 
