@@ -13,12 +13,21 @@ An RL-trained search agent makes two kinds of mistakes about how much to search:
 
 Here is an example question: *In what year was the company that operates Rakuten Ichiba founded?*
 
+**(a) Over-search:** the agent repeats a search it has already done.
+
 ```
-(a) Over-search                                   (b) Under-search
-<search> Operator of Rakuten Ichiba </search>     <search> Operator of Rakuten Ichiba </search>
-<search> Founding year of Rakuten Group </search> <think> Rakuten Group was established in 2021 </think>
-<search> Founding year of Rakuten Group </search> <answer> 2021 </answer>           (wrong)
+<search> Operator of Rakuten Ichiba </search>
+<search> Founding year of Rakuten Group </search>
+<search> Founding year of Rakuten Group </search>   ← unnecessary
 <answer> 1997 </answer>
+```
+
+**(b) Under-search:** the agent answers before looking up the founding year.
+
+```
+<search> Operator of Rakuten Ichiba </search>
+<think> Rakuten Group was established in 2021 </think>
+<answer> 2021 </answer>                             ← wrong
 ```
 
 ## Method
